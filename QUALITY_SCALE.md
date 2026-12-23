@@ -112,8 +112,9 @@ rules:
     comment: >-
       `PARALLEL_UPDATES = 0` set across all entity platform modules.
   reauthentication-flow:
-    status: exempt
-    comment: Integration operates locally without remote cloud credentials requiring reauthentication.
+    status: done
+    comment: >-
+      Asks for the Root CA password when the Root CA has to sign again. Covered by `tests/test_setup.py`.
   test-coverage:
     status: done
     comment: >-

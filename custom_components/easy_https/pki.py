@@ -27,13 +27,25 @@ class PKIEngine:
         return ec.generate_private_key(ec.SECP256R1())
 
     @classmethod
-    def create_root_ca(cls, password: str, key_type: str = "ecdsa") -> Tuple[bytes, bytes]:
+    def create_root_ca(
+        cls,
+        password: str,
+        key_type: str = "ecdsa",
+        existing_key_pem: Optional[bytes] = None,
+    ) -> Tuple[bytes, bytes]:
         """
         Generate Root CA key and certificate.
         Private key is encrypted using AES-256 PKCS8 with the provided password.
+        Pass existing_key_pem to rebuild a lost certificate for the same key, which
+        keeps every certificate already signed by that root valid.
         Returns (encrypted_private_key_pem, cert_pem).
         """
-        private_key = cls.generate_key_pair(key_type)
+        if existing_key_pem is not None:
+            private_key = serialization.load_pem_private_key(
+                existing_key_pem, password=password.encode("utf-8")
+            )
+        else:
+            private_key = cls.generate_key_pair(key_type)
         subject = issuer = x509.Name([
             x509.NameAttribute(NameOID.ORGANIZATION_NAME, DEFAULT_ORGANIZATION),
             x509.NameAttribute(NameOID.COMMON_NAME, "Easy HTTPS Root CA"),
@@ -93,9 +105,11 @@ class PKIEngine:
         root_key_password: str,
         root_cert_pem: bytes,
         key_type: str = "ecdsa",
+        existing_key_pem: Optional[bytes] = None,
     ) -> Tuple[bytes, bytes]:
         """
         Generate an Intermediate CA signed by Root CA.
+        Pass existing_key_pem to reissue the certificate for a key already in use.
         Returns (unencrypted_private_key_pem, cert_pem).
         """
         root_key = serialization.load_pem_private_key(
@@ -104,7 +118,10 @@ class PKIEngine:
         )
         root_cert = x509.load_pem_x509_certificate(root_cert_pem)
 
-        intermediate_key = cls.generate_key_pair(key_type)
+        if existing_key_pem is not None:
+            intermediate_key = serialization.load_pem_private_key(existing_key_pem, password=None)
+        else:
+            intermediate_key = cls.generate_key_pair(key_type)
         subject = x509.Name([
             x509.NameAttribute(NameOID.ORGANIZATION_NAME, DEFAULT_ORGANIZATION),
             x509.NameAttribute(NameOID.COMMON_NAME, name),
@@ -139,6 +156,13 @@ class PKIEngine:
             )
             .add_extension(
                 x509.SubjectKeyIdentifier.from_public_key(intermediate_key.public_key()),
+                critical=False,
+            )
+            .add_extension(
+                # Required by strict verifiers (RFC 5280), e.g. Python 3.13+ clients
+                x509.AuthorityKeyIdentifier.from_issuer_subject_key_identifier(
+                    root_cert.extensions.get_extension_for_class(x509.SubjectKeyIdentifier).value
+                ),
                 critical=False,
             )
         )
@@ -242,6 +266,13 @@ class PKIEngine:
             )
             .add_extension(
                 x509.SubjectKeyIdentifier.from_public_key(leaf_key.public_key()),
+                critical=False,
+            )
+            .add_extension(
+                # Required by strict verifiers (RFC 5280), e.g. Python 3.13+ clients
+                x509.AuthorityKeyIdentifier.from_issuer_subject_key_identifier(
+                    inter_cert.extensions.get_extension_for_class(x509.SubjectKeyIdentifier).value
+                ),
                 critical=False,
             )
         )
