@@ -1,6 +1,6 @@
 """Setup tests against a real Home Assistant core instance."""
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
@@ -15,7 +15,6 @@ PASSWORD = "SuperSecretPassword123!"
 @pytest.fixture
 def entry(hass, enable_custom_integrations, tmp_path):
     hass.config.config_dir = str(tmp_path / "config")
-    hass.http = MagicMock()
     entry = MockConfigEntry(
         domain="easy_https",
         title="Easy HTTPS",
@@ -45,6 +44,19 @@ async def test_password_is_dropped_and_reload_and_renewal_still_work(hass, entry
     before = cert.read_bytes()
     await hass.services.async_call("easy_https", "renew_certificates", blocking=True)
     assert cert.read_bytes() != before
+
+
+async def test_root_certificate_can_be_downloaded_without_login(
+    hass, entry, tmp_path, hass_client_no_auth
+):
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    client = await hass_client_no_auth()
+    root = (tmp_path / "ssl" / "root_ca.pem").read_bytes()
+    for name in ("root_ca.crt", "root_ca.pem"):
+        response = await client.get(f"/api/easy_https/{name}")
+        assert response.status == 200
+        assert await response.read() == root
 
 
 async def _break_chain_and_start_reauth(hass, entry, tmp_path):

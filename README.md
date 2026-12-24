@@ -56,3 +56,12 @@ http:
   ssl_certificate: /ssl/fullchain.pem
   ssl_key: /ssl/privkey.pem
 ```
+
+## Development
+
+Tests need Python 3.14 or later:
+
+```bash
+pip install -r requirements_test.txt
+pytest
+```

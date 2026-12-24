@@ -10,7 +10,7 @@ from custom_components.easy_https.http_view import RootCADownloadView, RootCAPEM
 
 
 @pytest.mark.asyncio
-async def test_root_ca_download_view():
+async def test_root_ca_download_view(socket_enabled):
     with tempfile.TemporaryDirectory() as tmp_dir:
         cert_path = os.path.join(tmp_dir, "root_ca.crt")
         dummy_content = b"-----BEGIN CERTIFICATE-----\nTEST_CERT\n-----END CERTIFICATE-----"
@@ -32,8 +32,3 @@ async def test_root_ca_download_view():
 
         await client.close()
         print("\n[SUCCESS] Root CA download view test passed!")
-
-
-if __name__ == "__main__":
-    import asyncio
-    asyncio.run(test_root_ca_download_view())
