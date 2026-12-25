@@ -37,6 +37,8 @@ async def test_diagnostics_redaction():
             ssl_dir=tmp_dir,
             fullchain_path=os.path.join(tmp_dir, "fullchain.pem"),
             privkey_path=os.path.join(tmp_dir, "privkey.pem"),
+            cert_path=cert_path,
+            root_cert_path=os.path.join(tmp_dir, "root_ca.pem"),
             step_mgr=MagicMock(is_installed=lambda: False, is_running=False),
         )
         hass.data = {"easy_https": {"entry_id": runtime_data}}

@@ -3,22 +3,31 @@
     "step": {
       "user": {
         "title": "Configure Easy HTTPS",
-        "description": "Set up private PKI to secure your Home Assistant instance and local applications with TLS certificates.",
+        "description": "Set up private PKI to secure your Home Assistant instance and local applications with TLS certificates. Keep the Root CA password somewhere safe: it is not stored and cannot be recovered.",
         "data": {
           "root_password": "Root CA Encryption Password",
           "ha_ips": "Home Assistant IP Address(es) (comma-separated)",
           "enable_step_ca": "Enable step-ca server for local apps",
           "additional_domains": "Additional Domain Names (comma-separated, optional)"
         }
+      },
+      "reauth_confirm": {
+        "title": "Root CA password required",
+        "description": "The Root CA has to sign a certificate. Enter the password chosen when Easy HTTPS was first set up. It is not stored.",
+        "data": {
+          "root_password": "Root CA Encryption Password"
+        }
       }
     },
     "error": {
       "invalid_password": "Root CA password must be at least 8 characters long.",
       "invalid_ip": "One or more provided IP addresses are invalid.",
-      "pki_generation_failed": "Failed to generate certificates. Check logs for details."
+      "pki_generation_failed": "Failed to generate certificates. Check logs for details.",
+      "wrong_password": "This password does not unlock the Root CA key."
     },
     "abort": {
-      "already_configured": "Easy HTTPS is already configured."
+      "already_configured": "Easy HTTPS is already configured.",
+      "reauth_successful": "The Root CA was unlocked and setup is being retried."
     }
   },
   "options": {

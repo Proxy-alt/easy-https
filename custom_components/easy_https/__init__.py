@@ -10,16 +10,19 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.components import persistent_notification
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.network import get_url, NoURLAvailableError
-from homeassistant.exceptions import ConfigEntryNotReady, ServiceValidationError
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady, ServiceValidationError
 
-from .const import DOMAIN, DEFAULT_SSL_DIR, SERVICE_RENEW_CERTIFICATES
-from .pki import PKIEngine
+from .const import CONF_ROOT_PASSWORD, DOMAIN, DEFAULT_SSL_DIR, SERVICE_RENEW_CERTIFICATES
+from .pki_store import PKIStore, RootPasswordError
 from .step_ca import StepCAManager
 from .http_view import RootCADownloadView, RootCAPEMDownloadView
 
 _LOGGER = logging.getLogger(__name__)
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BUTTON, Platform.SWITCH]
 
@@ -31,6 +34,8 @@ class EasyHTTPSRuntimeData:
     ssl_dir: str
     fullchain_path: str
     privkey_path: str
+    cert_path: str
+    root_cert_path: str
     step_mgr: StepCAManager
 
 
@@ -66,118 +71,51 @@ def get_ssl_dir(hass: HomeAssistant) -> str:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Easy HTTPS from a config entry."""
     config_data = {**entry.data, **entry.options}
-    root_password = config_data.get("root_password")
+    root_password = config_data.get(CONF_ROOT_PASSWORD)
     ha_ips = config_data.get("ha_ips", [])
     enable_step_ca = config_data.get("enable_step_ca", False)
     additional_domains = config_data.get("additional_domains", [])
 
-    if not root_password:
-        raise ConfigEntryNotReady("Root CA password missing from configuration entry.")
-
     # Storage paths
     storage_dir = hass.config.path(".storage", "easy_https")
 
-    def _prepare_dirs() -> str:
-        os.makedirs(storage_dir, exist_ok=True)
-        return get_ssl_dir(hass)
-
     try:
-        ssl_dir = await hass.async_add_executor_job(_prepare_dirs)
+        ssl_dir = await hass.async_add_executor_job(get_ssl_dir, hass)
     except OSError as err:
         raise ConfigEntryNotReady(f"Cannot prepare SSL storage directories: {err}") from err
 
-    root_key_path = os.path.join(storage_dir, "root_ca_key.pem")
-    root_cert_path = os.path.join(ssl_dir, "root_ca.pem")
-
-    ha_inter_key_path = os.path.join(storage_dir, "ha_intermediate_key.pem")
-    ha_inter_cert_path = os.path.join(storage_dir, "ha_intermediate.pem")
-
-    sec_inter_key_path = os.path.join(storage_dir, "secondary_intermediate_key.pem")
-    sec_inter_cert_path = os.path.join(storage_dir, "secondary_intermediate.pem")
-
-    leaf_key_path = os.path.join(ssl_dir, "privkey.pem")
-    leaf_cert_path = os.path.join(ssl_dir, "cert.pem")
-    fullchain_path = os.path.join(ssl_dir, "fullchain.pem")
-
-    def _generate_pki_chain():
-        try:
-            # 1. Root CA
-            if not os.path.exists(root_key_path) or not os.path.exists(root_cert_path):
-                _LOGGER.info("Generating Encrypted Root CA...")
-                root_key_pem, root_cert_pem = PKIEngine.create_root_ca(root_password)
-                with open(root_key_path, "wb") as f:
-                    f.write(root_key_pem)
-                with open(root_cert_path, "wb") as f:
-                    f.write(root_cert_pem)
-            else:
-                with open(root_key_path, "rb") as f:
-                    root_key_pem = f.read()
-                with open(root_cert_path, "rb") as f:
-                    root_cert_pem = f.read()
-
-            # 2. Intermediate CA 1 (HA Intermediate)
-            if not os.path.exists(ha_inter_key_path) or not os.path.exists(ha_inter_cert_path):
-                _LOGGER.info("Generating HA Intermediate CA...")
-                ha_inter_key_pem, ha_inter_cert_pem = PKIEngine.create_intermediate_ca(
-                    name="Easy HTTPS HA Intermediate CA",
-                    root_key_pem=root_key_pem,
-                    root_key_password=root_password,
-                    root_cert_pem=root_cert_pem,
-                )
-                with open(ha_inter_key_path, "wb") as f:
-                    f.write(ha_inter_key_pem)
-                with open(ha_inter_cert_path, "wb") as f:
-                    f.write(ha_inter_cert_pem)
-            else:
-                with open(ha_inter_key_path, "rb") as f:
-                    ha_inter_key_pem = f.read()
-                with open(ha_inter_cert_path, "rb") as f:
-                    ha_inter_cert_pem = f.read()
-
-            # 3. Intermediate CA 2 (Secondary Intermediate for App/step-ca use)
-            if not os.path.exists(sec_inter_key_path) or not os.path.exists(sec_inter_cert_path):
-                _LOGGER.info("Generating Secondary Intermediate CA...")
-                sec_inter_key_pem, sec_inter_cert_pem = PKIEngine.create_intermediate_ca(
-                    name="Easy HTTPS Secondary Intermediate CA",
-                    root_key_pem=root_key_pem,
-                    root_key_password=root_password,
-                    root_cert_pem=root_cert_pem,
-                )
-                with open(sec_inter_key_path, "wb") as f:
-                    f.write(sec_inter_key_pem)
-                with open(sec_inter_cert_path, "wb") as f:
-                    f.write(sec_inter_cert_pem)
-
-            # 4. HA Leaf Certificate
-            _LOGGER.info("Generating Home Assistant Leaf Certificate for IPs: %s", ha_ips)
-            leaf_key_pem, leaf_cert_pem, fullchain_pem = PKIEngine.create_leaf_certificate(
-                intermediate_key_pem=ha_inter_key_pem,
-                intermediate_cert_pem=ha_inter_cert_pem,
-                ip_addresses=ha_ips,
-                additional_domains=additional_domains,
-            )
-
-            with open(leaf_key_path, "wb") as f:
-                f.write(leaf_key_pem)
-            with open(leaf_cert_path, "wb") as f:
-                f.write(leaf_cert_pem)
-            with open(fullchain_path, "wb") as f:
-                f.write(fullchain_pem)
-        except Exception as err:
-            _LOGGER.error("Failed PKI chain generation: %s", err)
-            raise
+    store = PKIStore(
+        storage_dir, ssl_dir, legacy_ssl_dirs=[DEFAULT_SSL_DIR, hass.config.path("ssl")]
+    )
 
     try:
-        await hass.async_add_executor_job(_generate_pki_chain)
+        published = await hass.async_add_executor_job(
+            store.issue, root_password, ha_ips, additional_domains
+        )
+    except RootPasswordError as err:
+        raise ConfigEntryAuthFailed(str(err)) from err
     except Exception as err:
         raise ConfigEntryNotReady(f"Failed to generate PKI certificates: {err}") from err
+
+    if CONF_ROOT_PASSWORD in entry.data:
+        if not await hass.async_add_executor_job(store.password_unlocks_root, root_password):
+            _LOGGER.warning(
+                "The password entered does not unlock the existing Root CA key; "
+                "the password that key was created with still applies"
+            )
+        # The password is only needed while the Root CA signs. Storing it next to the
+        # key it encrypts would defeat the encryption.
+        hass.config_entries.async_update_entry(
+            entry,
+            data={key: value for key, value in entry.data.items() if key != CONF_ROOT_PASSWORD},
+        )
 
     # Register HTTP views for direct 1-click Root CA download.
     # Views survive entry reloads and cannot be unregistered, so register only once.
     views_registered_key = f"{DOMAIN}_views_registered"
     if not hass.data.get(views_registered_key):
-        hass.http.register_view(RootCADownloadView(root_cert_path))
-        hass.http.register_view(RootCAPEMDownloadView(root_cert_path))
+        hass.http.register_view(RootCADownloadView(store.root_cert_path))
+        hass.http.register_view(RootCAPEMDownloadView(store.root_cert_path))
         hass.data[views_registered_key] = True
 
     # Send HA Persistent Notification
@@ -195,10 +133,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         f"2. **Enable HTTPS in Home Assistant**: Add the following to your `configuration.yaml`:\n"
         f"```yaml\n"
         f"http:\n"
-        f"  ssl_certificate: {fullchain_path}\n"
-        f"  ssl_key: {leaf_key_path}\n"
+        f"  ssl_certificate: {published.fullchain}\n"
+        f"  ssl_key: {published.privkey}\n"
         f"```\n\n"
-        f"3. **Allowed Access Hosts/IPs**: Certificate is valid for `homeassistant`, `homeassistant.local`, `127.0.0.1`, and `{', '.join(ha_ips)}`."
+        f"3. **Allowed Access Hosts/IPs**: Certificate is valid for `homeassistant`, `homeassistant.local`, `127.0.0.1`, and `{', '.join(ha_ips)}`.\n\n"
+        f"4. **Keep your Root CA password safe**: Easy HTTPS does not store it and cannot recover it. "
+        f"You will be asked for it if the Root CA has to sign again."
     )
 
     persistent_notification.async_create(
@@ -214,20 +154,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     if enable_step_ca:
         config_path = step_mgr.prepare_config(
-            intermediate_cert_path=sec_inter_cert_path,
-            intermediate_key_path=sec_inter_key_path,
-            root_cert_path=root_cert_path,
+            intermediate_cert_path=store.sec_inter_cert_path,
+            intermediate_key_path=store.sec_inter_key_path,
+            root_cert_path=store.root_cert_path,
         )
         await step_mgr.async_start(
             config_path,
-            intermediate_cert_path=sec_inter_cert_path,
-            intermediate_key_path=sec_inter_key_path,
+            intermediate_cert_path=store.sec_inter_cert_path,
+            intermediate_key_path=store.sec_inter_key_path,
         )
 
     runtime_data = EasyHTTPSRuntimeData(
         ssl_dir=ssl_dir,
-        fullchain_path=fullchain_path,
-        privkey_path=leaf_key_path,
+        fullchain_path=published.fullchain,
+        privkey_path=published.privkey,
+        cert_path=published.cert,
+        root_cert_path=store.root_cert_path,
         step_mgr=step_mgr,
     )
     entry.runtime_data = runtime_data
@@ -241,7 +183,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         async def async_renew_certificates(call: ServiceCall) -> None:
             """Service to manually renew leaf certificates."""
             try:
-                await hass.async_add_executor_job(_generate_pki_chain)
+                await hass.async_add_executor_job(store.issue, None, ha_ips, additional_domains)
                 _LOGGER.info("Easy HTTPS certificates successfully renewed.")
             except Exception as err:
                 raise ServiceValidationError(f"Certificate renewal failed: {err}") from err

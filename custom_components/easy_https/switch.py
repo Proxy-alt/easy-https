@@ -58,12 +58,10 @@ class EasyHTTPSStepCASwitch(SwitchEntity):
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Turn step-ca server on."""
         runtime_data = getattr(self.entry, "runtime_data", None) or self.hass.data[DOMAIN].get(self.entry.entry_id)
-        # Use the writable SSL dir resolved at setup rather than re-deriving it here
-        ssl_dir = runtime_data.ssl_dir
         storage_dir = self.hass.config.path(".storage", "easy_https")
         sec_inter_cert_path = f"{storage_dir}/secondary_intermediate.pem"
         sec_inter_key_path = f"{storage_dir}/secondary_intermediate_key.pem"
-        root_cert_path = f"{ssl_dir}/root_ca.pem"
+        root_cert_path = runtime_data.root_cert_path
 
         config_path = self.step_mgr.prepare_config(
             intermediate_cert_path=sec_inter_cert_path,

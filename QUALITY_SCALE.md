@@ -32,7 +32,7 @@ rules:
   dependency-transparency:
     status: done
     comment: >-
-      Dependencies strictly declared in `manifest.json` (`cryptography>=41.0.0`).
+      Uses only `cryptography`, which Home Assistant itself provides, so `manifest.json` lists no requirements.
   docs-actions:
     status: done
     comment: >-
@@ -112,8 +112,9 @@ rules:
     comment: >-
       `PARALLEL_UPDATES = 0` set across all entity platform modules.
   reauthentication-flow:
-    status: exempt
-    comment: Integration operates locally without remote cloud credentials requiring reauthentication.
+    status: done
+    comment: >-
+      Asks for the Root CA password when the Root CA has to sign again. Covered by `tests/test_setup.py`.
   test-coverage:
     status: done
     comment: >-

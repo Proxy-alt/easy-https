@@ -30,8 +30,13 @@ Easy HTTPS is a custom component for Home Assistant that simplifies managing loc
 
 ## Security & Key Encryption Architecture
 
-- **Root CA Private Key (`root_ca_key.pem`)**: **Encrypted with AES-256 (PKCS#8)** using the password specified during Config Flow setup. This ensures your master Root CA key cannot be compromised or used to issue arbitrary certificates if exported.
+- **Root CA Private Key (`root_ca_key.pem`)**: **Encrypted with AES-256 (PKCS#8)** using the password you choose during setup. The password is removed from the configuration entry once setup has used it, so **keep it somewhere safe: it cannot be recovered**. Home Assistant asks for it again only if the Root CA has to sign another certificate. Home Assistant backups made with earlier versions may still contain the password.
+- **Intermediate CA Private Keys**: **Unencrypted**, so that certificates can be renewed unattended. Anyone who can read Home Assistant's `.storage` directory, or an unencrypted backup of it, can issue certificates your devices will trust.
 - **HA Leaf Certificate Private Key (`privkey.pem`)**: **Unencrypted by design**. Web servers and Home Assistant's `http` component require a passphraseless leaf key to load the TLS socket context (`ssl_context.load_cert_chain`) automatically upon system reboot without requiring manual passphrase entry.
+
+All private keys are readable only by the user Home Assistant runs as.
+
+To start over with a new Root CA, delete `.storage/easy_https` and reload the integration. Every device then has to trust the new root certificate.
 
 ## Certificate Paths
 
@@ -39,13 +44,24 @@ The integration automatically outputs certificates into Home Assistant's standar
 
 - `/ssl/fullchain.pem`
 - `/ssl/privkey.pem`
+- `/ssl/cert.pem`
 - `/ssl/root_ca.pem`
+
+If `/ssl` already holds certificates from something else, such as Let's Encrypt, they are left untouched and Easy HTTPS uses `easy_https_fullchain.pem`, `easy_https_privkey.pem` and so on instead. The setup notification shows the exact paths to use.
 
 You can configure Home Assistant's `configuration.yaml` to point to these certificates:
 
 ```yaml
-homeassistant:
-  http:
-    ssl_certificate: /ssl/fullchain.pem
-    ssl_key: /ssl/privkey.pem
+http:
+  ssl_certificate: /ssl/fullchain.pem
+  ssl_key: /ssl/privkey.pem
+```
+
+## Development
+
+Tests need Python 3.14 or later:
+
+```bash
+pip install -r requirements_test.txt
+pytest
 ```

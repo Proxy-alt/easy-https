@@ -18,12 +18,11 @@ async def async_get_config_entry_diagnostics(
     """Return diagnostics for a config entry."""
     runtime_data = getattr(entry, "runtime_data", None) or hass.data[DOMAIN].get(entry.entry_id)
 
-    ssl_dir = runtime_data.ssl_dir if runtime_data else None
+    cert_path = runtime_data.cert_path if runtime_data else None
     cert_info = {}
 
-    if ssl_dir:
-        cert_path = f"{ssl_dir}/cert.pem"
-        if cert_path and hasattr(hass, "async_add_executor_job"):
+    if cert_path:
+        if hasattr(hass, "async_add_executor_job"):
             def _parse_cert():
                 try:
                     with open(cert_path, "rb") as f:

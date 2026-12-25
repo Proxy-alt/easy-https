@@ -42,21 +42,16 @@ async def async_setup_entry(
     if not runtime_data:
         return
 
-    ssl_dir = runtime_data.ssl_dir
-
-    cert_path = os.path.join(ssl_dir, "cert.pem")
-    root_cert_path = os.path.join(ssl_dir, "root_ca.pem")
-
     entities = [
         EasyHTTPSCertExpirationSensor(
             entry=entry,
-            cert_path=cert_path,
+            cert_path=runtime_data.cert_path,
             name="HA Leaf Certificate Expiration",
             unique_id_suffix="ha_leaf_cert_expiration",
         ),
         EasyHTTPSCertExpirationSensor(
             entry=entry,
-            cert_path=root_cert_path,
+            cert_path=runtime_data.root_cert_path,
             name="Root CA Expiration",
             unique_id_suffix="root_ca_expiration",
         ),
