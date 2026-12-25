@@ -32,7 +32,7 @@ rules:
   dependency-transparency:
     status: done
     comment: >-
-      Dependencies strictly declared in `manifest.json` (`cryptography>=41.0.0`).
+      Uses only `cryptography`, which Home Assistant itself provides, so `manifest.json` lists no requirements.
   docs-actions:
     status: done
     comment: >-
