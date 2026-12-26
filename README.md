@@ -7,15 +7,15 @@ Easy HTTPS is a custom component for Home Assistant that simplifies managing loc
 - **Encrypted Root CA**: Interactively prompts for a root password during setup to encrypt the Root CA private key with AES-256 (PKCS#8).
 - **Two-Tier Intermediate Authority**:
   - **HA Intermediate CA**: Signs Home Assistant's TLS leaf certificates.
-  - **Secondary Intermediate CA**: Used for local applications and step-ca provisioners.
+  - **Secondary Intermediate CA**: Used for local applications and step-ca.
 - **Leaf Certificate Management**: Automatically signs leaf certificates with SANs for `homeassistant.local`, `homeassistant`, `127.0.0.1`, and any user-configured local IP addresses or domains.
-- **Optional step-ca Server**: Automatically configures and manages a local `step-ca` daemon supporting ACME and ED25519 JWK provisioners so other local applications can request certificates easily.
+- **Optional step-ca Server**: Configures and runs [step-ca](https://smallstep.com/docs/step-ca/) with an ACME provisioner, so other local applications can request certificates. You have to install `step-ca` yourself; see [step-ca](#step-ca).
 
 ## Installation via HACS
 
 1. In Home Assistant, open **HACS** > **Integrations**.
 2. Click the three dots in the upper right corner and select **Custom repositories**.
-3. Add the repository URL and select category **Integration**.
+3. Add `https://github.com/Proxy-alt/easy-https` and select category **Integration**.
 4. Click **Install**.
 5. Restart Home Assistant.
 
@@ -26,7 +26,7 @@ Easy HTTPS is a custom component for Home Assistant that simplifies managing loc
 3. Complete the Config Flow:
    - Enter a secure password for Root CA encryption.
    - Enter your Home Assistant IP address(es) (e.g. `192.168.1.100, 10.0.0.5`).
-   - (Optional) Enable the `step-ca` server for external app certificate issuance.
+   - (Optional) Enable the `step-ca` server, if `step-ca` is installed.
 
 ## Security & Key Encryption Architecture
 
@@ -57,6 +57,31 @@ http:
   ssl_key: /ssl/privkey.pem
 ```
 
+## step-ca
+
+Easy HTTPS does not include `step-ca`. The `step-ca` program has to be on the `PATH` of the environment Home Assistant itself runs in. Home Assistant OS and the official container do not provide it, so this option is mainly for installations where you control that environment.
+
+While it runs, ACME clients can use `https://<Home Assistant IP>:8443/acme/acme/directory`. They have to trust the root certificate first. If `step-ca` cannot be started, Home Assistant shows a repair issue with the reason; its own certificates are not affected.
+
+## Known Limitations
+
+- The Home Assistant certificate is valid for 397 days. A new one is issued each time Home Assistant starts, the integration reloads, or you press **Renew Certificates**. There is no renewal schedule, and Home Assistant only picks up a new certificate when it restarts.
+- The intermediate certificates are valid for 5 years and the root for 10. They are not renewed automatically.
+- The Root CA is not restricted to local names. A device that trusts it accepts any certificate signed by its intermediates, which is why access to `.storage` matters.
+
+## Troubleshooting
+
+- **Browser still warns**: install the root certificate from `/api/easy_https/root_ca.crt` on that device and mark it as trusted. On iOS, also turn it on under **Settings** > **General** > **About** > **Certificate Trust Settings**.
+- **Name or IP mismatch**: add the address you use in the integration's options, then restart Home Assistant.
+- **"step-ca is not running"**: the repair issue shows the error. See [step-ca](#step-ca).
+
+## Removal
+
+1. Remove `ssl_certificate` and `ssl_key` from `configuration.yaml` if they point to Easy HTTPS files. Home Assistant's web server needs those files as long as they are configured.
+2. Go to **Settings** > **Devices & Services** > **Easy HTTPS** and delete the entry, then remove Easy HTTPS in HACS and restart Home Assistant.
+3. Delete `.storage/easy_https` and the Easy HTTPS `.pem` files in `/ssl`. This destroys the Root CA for good.
+4. Remove "Easy HTTPS Root CA" from the trusted certificates on every device.
+
 ## Development
 
 Tests need Python 3.14 or later:
@@ -65,3 +90,7 @@ Tests need Python 3.14 or later:
 pip install -r requirements_test.txt
 pytest
 ```
+
+## License
+
+[MIT](LICENSE)

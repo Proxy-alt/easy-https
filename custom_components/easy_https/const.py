@@ -19,4 +19,6 @@ ATTR_ISSUER: Final = "issuer"
 ATTR_SUBJECT: Final = "subject"
 ATTR_SANS: Final = "subject_alternative_names"
 
+ISSUE_STEP_CA_NOT_RUNNING: Final = "step_ca_not_running"
+
 SERVICE_RENEW_CERTIFICATES: Final = "renew_certificates"
