@@ -5,6 +5,8 @@ from unittest.mock import patch
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 import custom_components.easy_https as easy_https
@@ -103,3 +105,28 @@ async def test_reauth_accepts_new_password_when_starting_over(hass, entry, tmp_p
     )
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
+
+
+async def test_missing_step_ca_is_reported_and_does_not_block_setup(hass, entry, tmp_path):
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "enable_step_ca": True})
+    issues = ir.async_get(hass)
+    with patch("custom_components.easy_https.step_ca.shutil.which", return_value=None):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+        assert entry.state is ConfigEntryState.LOADED
+        assert (tmp_path / "ssl" / "fullchain.pem").exists()
+        assert issues.async_get_issue("easy_https", "step_ca_not_running")
+        (switch,) = hass.states.async_all("switch")
+        assert switch.state == "off"
+
+        with pytest.raises(HomeAssistantError, match="not found"):
+            await hass.services.async_call(
+                "switch", "turn_on", {"entity_id": switch.entity_id}, blocking=True
+            )
+        assert hass.states.get(switch.entity_id).state == "off"
+
+    # Turning step-ca off in the options clears the issue
+    hass.config_entries.async_update_entry(entry, options={"enable_step_ca": False})
+    await hass.async_block_till_done()
+    assert issues.async_get_issue("easy_https", "step_ca_not_running") is None

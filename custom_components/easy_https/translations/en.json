@@ -7,7 +7,7 @@
         "data": {
           "root_password": "Root CA Encryption Password",
           "ha_ips": "Home Assistant IP Address(es) (comma-separated)",
-          "enable_step_ca": "Enable step-ca server for local apps",
+          "enable_step_ca": "Enable step-ca server for local apps (step-ca must already be installed)",
           "additional_domains": "Additional Domain Names (comma-separated, optional)"
         }
       },
@@ -37,10 +37,16 @@
         "description": "Update Home Assistant IP addresses or toggle the step-ca server.",
         "data": {
           "ha_ips": "Home Assistant IP Address(es) (comma-separated)",
-          "enable_step_ca": "Enable step-ca server for local apps",
+          "enable_step_ca": "Enable step-ca server for local apps (step-ca must already be installed)",
           "additional_domains": "Additional Domain Names (comma-separated, optional)"
         }
       }
+    }
+  },
+  "issues": {
+    "step_ca_not_running": {
+      "title": "step-ca is not running",
+      "description": "Easy HTTPS is set to run a step-ca server, but it could not be started: {error}\n\nInstall step-ca where Home Assistant can run it and reload Easy HTTPS, or turn step-ca off in the Easy HTTPS options. Home Assistant's own certificates are not affected."
     }
   }
 }
