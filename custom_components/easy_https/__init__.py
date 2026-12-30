@@ -10,14 +10,20 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.components import persistent_notification
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, issue_registry as ir
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.network import get_url, NoURLAvailableError
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady, ServiceValidationError
 
-from .const import CONF_ROOT_PASSWORD, DOMAIN, DEFAULT_SSL_DIR, SERVICE_RENEW_CERTIFICATES
+from .const import (
+    CONF_ROOT_PASSWORD,
+    DEFAULT_SSL_DIR,
+    DOMAIN,
+    ISSUE_STEP_CA_NOT_RUNNING,
+    SERVICE_RENEW_CERTIFICATES,
+)
 from .pki_store import PKIStore, RootPasswordError
-from .step_ca import StepCAManager
+from .step_ca import StepCAError, StepCAManager
 from .http_view import RootCADownloadView, RootCAPEMDownloadView
 
 _LOGGER = logging.getLogger(__name__)
@@ -150,19 +156,32 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # step-ca setup
     step_ca_dir = os.path.join(storage_dir, "step_ca")
-    step_mgr = StepCAManager(config_dir=step_ca_dir)
+    step_mgr = StepCAManager(
+        config_dir=step_ca_dir, extra_names=[*ha_ips, *additional_domains]
+    )
+    ir.async_delete_issue(hass, DOMAIN, ISSUE_STEP_CA_NOT_RUNNING)
 
     if enable_step_ca:
-        config_path = step_mgr.prepare_config(
-            intermediate_cert_path=store.sec_inter_cert_path,
-            intermediate_key_path=store.sec_inter_key_path,
-            root_cert_path=store.root_cert_path,
+        config_path = await hass.async_add_executor_job(
+            step_mgr.prepare_config,
+            store.sec_inter_cert_path,
+            store.sec_inter_key_path,
+            store.root_cert_path,
         )
-        await step_mgr.async_start(
-            config_path,
-            intermediate_cert_path=store.sec_inter_cert_path,
-            intermediate_key_path=store.sec_inter_key_path,
-        )
+        try:
+            await step_mgr.async_start(config_path)
+        except StepCAError as err:
+            # Home Assistant's own certificates do not depend on step-ca, so carry on
+            _LOGGER.error("Could not start step-ca: %s", err)
+            ir.async_create_issue(
+                hass,
+                DOMAIN,
+                ISSUE_STEP_CA_NOT_RUNNING,
+                is_fixable=False,
+                severity=ir.IssueSeverity.ERROR,
+                translation_key=ISSUE_STEP_CA_NOT_RUNNING,
+                translation_placeholders={"error": str(err)},
+            )
 
     runtime_data = EasyHTTPSRuntimeData(
         ssl_dir=ssl_dir,

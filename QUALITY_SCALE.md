@@ -1,22 +1,21 @@
 # Self-assessment against developers.home-assistant.io/docs/core/integration-quality-scale/checklist
 
-Every "done" claim below has been verified by standalone test runs across `tests/test_pki.py`, `tests/test_step_ca.py`, `tests/test_http_view.py`, `tests/test_config_flow.py`, and `tests/test_diagnostics.py`.
+This is a self-assessment, not a rating awarded by Home Assistant. `todo` marks rules that are not met yet.
 
 rules:
   # ------------------------------- Bronze -------------------------------
   action-setup:
-    status: done
+    status: todo
     comment: >-
-      Services (`renew_certificates`) are registered idempotently in `async_setup_entry`
-      and removed in `async_unload_entry` when no entry remains loaded.
+      `renew_certificates` is registered in `async_setup_entry`; the rule asks for `async_setup`.
   appropriate-polling:
     status: exempt
     comment: >-
       Static local PKI certificate generation and process management integration — polling device state does not apply.
   brands:
-    status: done
+    status: todo
     comment: >-
-      Integration domain `easy_https` with brand metadata defined.
+      No brand icon yet. CI skips the HACS brands check.
   common-modules:
     status: done
     comment: >-
@@ -53,9 +52,9 @@ rules:
     status: done
     comment: Documented in `README.md`.
   entity-event-setup:
-    status: done
+    status: exempt
     comment: >-
-      Entities added via `async_add_entities` during `async_setup_entry`.
+      Entities do not subscribe to events.
   entity-unique-id:
     status: done
     comment: >-
@@ -69,9 +68,9 @@ rules:
     comment: >-
       `entry.runtime_data` holds typed `EasyHTTPSRuntimeData` dataclass (HA 2024.x+ standard).
   test-before-configure:
-    status: done
+    status: exempt
     comment: >-
-      Config flow validates password minimum length and IP address syntax prior to creating entry.
+      There is no device or service to connect to. Input is validated.
   test-before-setup:
     status: done
     comment: >-
@@ -102,11 +101,12 @@ rules:
       `available` state accurately reflects certificate availability on disk.
   integration-owner:
     status: done
-    comment: `manifest.json` codeowners specified (`@easy-https`).
-  log-when-unavailable:
-    status: done
     comment: >-
-      Log messages emitted on state transitions or errors.
+      `@Proxy-alt` in `manifest.json`.
+  log-when-unavailable:
+    status: todo
+    comment: >-
+      Sensors log a parse failure on every update instead of once.
   parallel-updates:
     status: done
     comment: >-
@@ -116,9 +116,9 @@ rules:
     comment: >-
       Asks for the Root CA password when the Root CA has to sign again. Covered by `tests/test_setup.py`.
   test-coverage:
-    status: done
+    status: todo
     comment: >-
-      Comprehensive test coverage across PKI engine, step-ca manager, HTTP download view, config flow, and diagnostics.
+      Coverage is not measured; the rule asks for more than 95%.
 
   # -------------------------------- Gold ---------------------------------
   devices:
@@ -137,7 +137,8 @@ rules:
     comment: Manual local integration.
   docs-data-update:
     status: done
-    comment: Documented in `README.md`.
+    comment: >-
+      Renewal behaviour is under Known Limitations in `README.md`.
   docs-examples:
     status: done
     comment: Documented in `README.md`.
@@ -145,59 +146,70 @@ rules:
     status: done
     comment: Documented in `README.md`.
   docs-supported-devices:
-    status: done
-    comment: Documented in `README.md`.
+    status: exempt
+    comment: >-
+      No devices are integrated.
   docs-supported-functions:
-    status: done
-    comment: Documented in `README.md`.
+    status: todo
+    comment: >-
+      `README.md` does not list the entities.
   docs-troubleshooting:
     status: done
     comment: Documented in `README.md`.
   docs-use-cases:
-    status: done
-    comment: Documented in `README.md`.
+    status: todo
+    comment: >-
+      Not documented yet.
   dynamic-devices:
-    status: done
-    comment: Dynamic creation and setup of certificate entity representation.
+    status: exempt
+    comment: >-
+      Only one device, created at setup.
   entity-category:
     status: done
     comment: >-
       `EntityCategory.DIAGNOSTIC` set for certificate expiration sensors; `EntityCategory.CONFIG` set for renewal button and step-ca switch.
   entity-device-class:
-    status: done
-    comment: `SensorDeviceClass` and units (`days`) defined for expiration sensors.
+    status: todo
+    comment: >-
+      The expiration sensors set a unit but no device class.
   entity-disabled-by-default:
     status: done
     comment: Primary entities enabled by default.
   entity-translations:
-    status: done
-    comment: Defined in `strings.json`.
+    status: todo
+    comment: >-
+      Entity names are hard-coded instead of using translation keys.
   exception-translations:
-    status: done
-    comment: Exceptions mapped in `strings.json`.
+    status: todo
+    comment: >-
+      Exception messages are not translatable.
   icon-translations:
-    status: done
-    comment: Icons mapped in `icons.json`.
+    status: todo
+    comment: >-
+      Entities hard-code their icons, so `icons.json` is not used.
   reconfiguration-flow:
-    status: done
-    comment: `EasyHTTPSOptionsFlowHandler` supports reconfiguring allowed IPs, step-ca toggle, and additional domains.
+    status: todo
+    comment: >-
+      Settings are changed in the options flow; there is no reconfigure step.
   repair-issues:
     status: done
-    comment: Clean notifications and repairs when setup or key generation fails.
+    comment: >-
+      A repair issue explains why step-ca is not running.
   stale-devices:
-    status: done
-    comment: Cleaned up on entry unload.
+    status: exempt
+    comment: >-
+      Only one device, removed with the entry.
 
   # ------------------------------ Platinum -------------------------------
   async-dependency:
-    status: done
+    status: todo
     comment: >-
-      100% async native codebase using `asyncio`, `aiohttp`, and non-blocking executor thread offloading for CPU-bound RSA/ECDSA cryptography operations.
+      Cryptography runs in the executor, but some small file reads still happen in the event loop.
   inject-websession:
-    status: done
+    status: exempt
     comment: >-
-      Uses Home Assistant's shared `aiohttp` web server / HTTP component for Root CA download endpoints.
+      The integration makes no HTTP requests.
   strict-typing:
-    status: done
+    status: todo
     comment: >-
-      Fully type-annotated python codebase with `py.typed` marker file included.
+      No type checker runs in CI.

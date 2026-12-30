@@ -6,11 +6,13 @@ from typing import Any
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.entity import EntityCategory, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
-from .step_ca import StepCAManager
+from .const import DOMAIN, ISSUE_STEP_CA_NOT_RUNNING
+from .step_ca import StepCAError, StepCAManager
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -63,16 +65,17 @@ class EasyHTTPSStepCASwitch(SwitchEntity):
         sec_inter_key_path = f"{storage_dir}/secondary_intermediate_key.pem"
         root_cert_path = runtime_data.root_cert_path
 
-        config_path = self.step_mgr.prepare_config(
-            intermediate_cert_path=sec_inter_cert_path,
-            intermediate_key_path=sec_inter_key_path,
-            root_cert_path=root_cert_path,
+        config_path = await self.hass.async_add_executor_job(
+            self.step_mgr.prepare_config,
+            sec_inter_cert_path,
+            sec_inter_key_path,
+            root_cert_path,
         )
-        await self.step_mgr.async_start(
-            config_path,
-            intermediate_cert_path=sec_inter_cert_path,
-            intermediate_key_path=sec_inter_key_path,
-        )
+        try:
+            await self.step_mgr.async_start(config_path)
+        except StepCAError as err:
+            raise HomeAssistantError(f"Could not start step-ca: {err}") from err
+        ir.async_delete_issue(self.hass, DOMAIN, ISSUE_STEP_CA_NOT_RUNNING)
         self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs: Any) -> None:

@@ -1,11 +1,11 @@
 {
   "domain": "easy_https",
   "name": "Easy HTTPS",
-  "codeowners": ["@easy-https"],
+  "codeowners": ["@Proxy-alt"],
   "config_flow": true,
   "dependencies": ["http"],
-  "documentation": "https://github.com/easy-https/easy-https",
+  "documentation": "https://github.com/Proxy-alt/easy-https",
   "iot_class": "local_push",
-  "issue_tracker": "https://github.com/easy-https/easy-https/issues",
+  "issue_tracker": "https://github.com/Proxy-alt/easy-https/issues",
   "version": "1.0.0"
 }
